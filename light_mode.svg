@@ -47,7 +47,7 @@ text, tspan {white-space: pre;}
 <tspan x="22.5" y="500.00">                             @@                 </tspan>
 </text>
 <text x="507.5" y="30" fill="#24292f" font-size="13px">
-<tspan x="507.5" y="30.00" class="cc">. </tspan><tspan class="key">Uptime</tspan>:<tspan class="cc" id="age_data_dots"> .................... </tspan><tspan class="value" id="age_data">19 years, 6 months, 16 days</tspan>
+<tspan x="507.5" y="30.00" class="cc">. </tspan><tspan class="key">Uptime</tspan>:<tspan class="cc" id="age_data_dots"> .................... </tspan><tspan class="value" id="age_data">19 years, 6 months, 17 days</tspan>
 <tspan x="507.5" y="45.67" class="cc">. </tspan><tspan class="key">Model</tspan>:<tspan class="cc" id="model_dots"> ............................................ </tspan><tspan class="value">Male</tspan>
 <tspan x="507.5" y="61.34" class="cc">. </tspan><tspan class="key">Class</tspan>:<tspan class="cc" id="class_dots"> ........................ </tspan><tspan class="value">Computer Science Student</tspan>
 <tspan x="507.5" y="92.68" class="cc">. </tspan><tspan class="key">Languages.Programming</tspan>:<tspan class="cc" id="programming_dots"> .................. </tspan><tspan class="value">C, C++, Python</tspan>
