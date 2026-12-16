@@ -244,9 +244,9 @@ def graph_repos_stars(count_type, owner_affiliation):
     if count_type not in ("repos", "stars", "forks", "disk_usage"):
         raise ValueError(f"unknown count_type: {count_type}")
     query = """
-    query ($owner_affiliation: [RepositoryAffiliation], $login: String!) {
+    query ($owner_affiliation: [RepositoryAffiliation], $login: String!, $cursor: String) {
         user(login: $login) {
-            repositories(first: 100, ownerAffiliations: $owner_affiliation) {
+            repositories(first: 100, after: $cursor, ownerAffiliations: $owner_affiliation) {
                 totalCount
                 edges {
                     node {
@@ -257,17 +257,31 @@ def graph_repos_stars(count_type, owner_affiliation):
                         }
                     }
                 }
+                pageInfo {
+                    endCursor
+                    hasNextPage
+                }
             }
         }
     }"""
-    variables = {"owner_affiliation": owner_affiliation, "login": USER_NAME}
-    request = simple_request(graph_repos_stars.__name__, query, variables)
-    data = request.json()["data"]["user"]["repositories"]
-    if count_type == "repos":
-        # GitHub's own count for the account, so it stands even when some of
-        # the individual nodes below come back null.
-        return data["totalCount"]
-    nodes = readable_nodes(data["edges"])
+    variables = {
+        "owner_affiliation": owner_affiliation,
+        "login": USER_NAME,
+        "cursor": None,
+    }
+    edges = []
+    while True:
+        request = simple_request(graph_repos_stars.__name__, query, variables)
+        data = request.json()["data"]["user"]["repositories"]
+        if count_type == "repos":
+            # GitHub's own count for the account, so it stands even when some
+            # of the individual nodes come back null.
+            return data["totalCount"]
+        edges += data["edges"]
+        if not data["pageInfo"]["hasNextPage"]:
+            break
+        variables["cursor"] = data["pageInfo"]["endCursor"]
+    nodes = readable_nodes(edges)
     if count_type == "stars":
         return sum(node["stargazerCount"] for node in nodes)
     if count_type == "forks":
