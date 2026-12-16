@@ -1,0 +1,5 @@
+{
+  "permissions": {
+    "allow": ["Bash(py -3.13 -m pytest:*)"]
+  }
+}

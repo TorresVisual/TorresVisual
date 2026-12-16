@@ -1,3 +1,17 @@
 {
-  "python.languageServer": "None"
+  "python.languageServer": "None",
+  "null-actions.buttons": [
+    {
+      "id": "button-1797436215532",
+      "label": "Test",
+      "type": "terminal",
+      "command": "py -3.13 -m pytest tests",
+      "color": "#f74c00",
+      "background": "none",
+      "saveAll": true,
+      "focus": true,
+      "onBusy": "ask",
+      "priority": 0
+    }
+  ]
 }

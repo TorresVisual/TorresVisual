@@ -1,0 +1,6 @@
+push: allow
+git: main
+checks:
+  - py -3.13 -m pytest tests
+context:
+  conventions: CLAUDE.md
