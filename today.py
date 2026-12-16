@@ -125,6 +125,14 @@ def refill_dot_leaders(root):
             dots.text = dot_leader(around)
 
 
+def repo_label(owner, repo_name):
+    """Names a repository in log output without revealing it: the logs are
+    public and some repositories are not. It is the start of the hash that
+    keys the repository's cache line."""
+    name = f"{owner}/{repo_name}"
+    return "repo " + hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
+
+
 def post_graphql_with_retry(query, variables):
     """POSTs a GraphQL query, retrying transient 502/503/504 responses and
     dropped connections from GitHub's API with a short exponential backoff
@@ -156,7 +164,8 @@ def log_graphql_errors(func_name, request):
     failure on a non-null field (`stargazers`, `forkCount`) propagates the
     null up to the nearest nullable parent, one of these errors can empty out
     a whole repository node -- so this array is the only account of why a
-    number came back short, and it is worth the noise in the log."""
+    number came back short, and it is worth the noise in the log. GitHub's
+    message is left out, as it may name a repository."""
     try:
         errors = request.json().get("errors")
     except ValueError:  # an error page rather than a GraphQL response
@@ -167,7 +176,7 @@ def log_graphql_errors(func_name, request):
     for error in errors:
         path = ".".join(str(step) for step in error.get("path") or [])
         location = f" at {path}" if path else ""
-        print(f"  [{error.get('type', 'ERROR')}]{location}: {error.get('message', '')}")
+        print(f"  [{error.get('type', 'ERROR')}]{location}")
 
 
 def simple_request(func_name, query, variables):
@@ -176,7 +185,7 @@ def simple_request(func_name, query, variables):
     if request.status_code == 200:
         log_graphql_errors(func_name, request)
         return request
-    raise Exception(func_name, "has failed with a", request.status_code, request.text)
+    raise Exception(func_name, "has failed with a", request.status_code)
 
 
 def user_getter(username):
@@ -416,7 +425,8 @@ def recursive_loc(
         }
         request = post_graphql_with_retry(query, variables)
         if request.status_code == 200:
-            log_graphql_errors(f"recursive_loc({owner}/{repo_name})", request)
+            label = repo_label(owner, repo_name)
+            log_graphql_errors(f"recursive_loc({label})", request)
             break
         # Anything that isn't a transient backend failure won't be fixed by
         # asking for less, so it stays fatal.
@@ -427,12 +437,10 @@ def recursive_loc(
                     "Too many requests in a short amount of time! "
                     "You've hit the non-documented anti-abuse limit!"
                 )
-            raise Exception(
-                "recursive_loc() has failed with a", request.status_code, request.text
-            )
+            raise Exception("recursive_loc() has failed with a", request.status_code)
     else:
         raise RepoWalkError(
-            f"{owner}/{repo_name} still failed at {LOC_PAGE_SIZES[-1]} commits "
+            f"{repo_label(owner, repo_name)} still failed at {LOC_PAGE_SIZES[-1]} commits "
             f"per page with a {request.status_code}"
         )
 
@@ -498,7 +506,7 @@ def cache_builder(edges, owner_id, cache_file, force_cache=False):
                 # Leave this repo's cached line untouched. Its commit count
                 # stays stale, so the next run picks the walk up again -- and
                 # meanwhile every other repo still makes it onto the card.
-                print("Skipping", f"{owner}/{repo_name}:", error)
+                print("Skipping", error)
                 continue
             data[index] = f"{repo_hash} {current_total} {my_commits} {additions} {deletions}\n"
 
@@ -583,9 +591,7 @@ def null_activity_stats():
         response = requests.get(f"{ACTIVITY_GIST_RAW}/null-activity-{name}.svg")
         if response.status_code != 200:
             raise Exception(
-                "null_activity_stats() has failed with a",
-                response.status_code,
-                response.text,
+                "null_activity_stats() has failed with a", response.status_code
             )
         # aria-label is "<label>: <value>"
         values.append(re.search(r'aria-label="[^:"]*: ([^"]+)"', response.text).group(1))
