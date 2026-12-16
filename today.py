@@ -23,6 +23,11 @@ RETRYABLE_STATUS_CODES = {502, 503, 504}
 MAX_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 2
 
+# requests waits forever by default, so a stalled connection would hang the
+# job. GitHub gives up on an API request after 10 seconds itself, which leaves
+# the slow commit history queries plenty of room.
+REQUEST_TIMEOUT_SECONDS = 60
+
 # GitHub diffs every commit server-side to answer additions/deletions, so a
 # page of commit history costs its backend roughly the size of the diffs on
 # that page. Repos holding very large commits (vendored assets, generated
@@ -143,6 +148,7 @@ def post_graphql_with_retry(query, variables):
                 "https://api.github.com/graphql",
                 json={"query": query, "variables": variables},
                 headers=HEADERS,
+                timeout=REQUEST_TIMEOUT_SECONDS,
             )
         except requests.exceptions.RequestException:
             if attempt == MAX_RETRIES - 1:
@@ -595,7 +601,10 @@ def null_activity_stats():
     coding time per day, and the most-used language (as the badge spells it)."""
     values = []
     for name in ("total", "daily-average", "top-language"):
-        response = requests.get(f"{ACTIVITY_GIST_RAW}/null-activity-{name}.svg")
+        response = requests.get(
+            f"{ACTIVITY_GIST_RAW}/null-activity-{name}.svg",
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
         if response.status_code != 200:
             raise Exception(
                 "null_activity_stats() has failed with a", response.status_code
