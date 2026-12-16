@@ -341,15 +341,21 @@ def format_disk_usage(kilobytes):
     return f"{megabytes:.1f} MB"
 
 
-def flush_cache(edges, cache_file):
-    """Wipes the cache file and writes one zeroed-out line per repository."""
-    os.makedirs(os.path.dirname(cache_file), exist_ok=True)
-    with open(cache_file, "w") as f:
-        for edge in edges:
-            repo_hash = hashlib.sha256(
-                edge["node"]["nameWithOwner"].encode("utf-8")
-            ).hexdigest()
-            f.write(f"{repo_hash} 0 0 0 0\n")
+def cached_lines(edges, cache_file):
+    """One cache line per repository, in the order of edges: the stored line
+    that carries the repository's hash, or a zeroed one if there is none."""
+    try:
+        with open(cache_file, "r") as f:
+            stored = {line.split()[0]: line for line in f if line.strip()}
+    except FileNotFoundError:
+        stored = {}
+    lines = []
+    for edge in edges:
+        repo_hash = hashlib.sha256(
+            edge["node"]["nameWithOwner"].encode("utf-8")
+        ).hexdigest()
+        lines.append(stored.get(repo_hash, f"{repo_hash} 0 0 0 0\n"))
+    return lines
 
 
 def force_close_file(data, cache_file):
@@ -470,23 +476,12 @@ def recursive_loc(
     )
 
 
-def cache_builder(edges, owner_id, cache_file, force_cache=False):
+def cache_builder(edges, owner_id, cache_file):
     """Checks each repository in edges against the cache; re-walks only
     the repositories whose commit count has changed since the last run."""
     cached = True
-    try:
-        with open(cache_file, "r") as f:
-            data = f.readlines()
-    except FileNotFoundError:
-        flush_cache(edges, cache_file)
-        with open(cache_file, "r") as f:
-            data = f.readlines()
-
-    if len(data) != len(edges) or force_cache:
-        cached = False
-        flush_cache(edges, cache_file)
-        with open(cache_file, "r") as f:
-            data = f.readlines()
+    os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+    data = cached_lines(edges, cache_file)
 
     for index in range(len(edges)):
         repo_hash, total_commits, *_rest = data[index].split()
@@ -557,10 +552,8 @@ def loc_query(owner_affiliation, owner_id, cache_file, cursor=None, edges=None):
     }
     request = simple_request(loc_query.__name__, query, variables)
     repositories = request.json()["data"]["user"]["repositories"]
-    # Drop unreadable repositories here, before flush_cache and cache_builder
-    # start indexing into them. Filtering at the point of collection also
-    # keeps edges lined up with the cache's lines: if the readable set
-    # shrinks, cache_builder's length check rebuilds the file.
+    # Drop unreadable repositories here: a null node has no name to hash
+    # and no history to walk.
     edges = edges + [
         {"node": node} for node in readable_nodes(repositories["edges"])
     ]
