@@ -385,19 +385,26 @@ def format_disk_usage(kilobytes):
 
 
 def cached_lines(edges, cache_file):
-    """One cache line per repository, in the order of edges: the stored line
-    that carries the repository's hash, or a zeroed one if there is none."""
+    """One cache line per readable repository, in the order of edges: the
+    stored line that carries the repository's hash, or a zeroed one if there
+    is none. A null node has no name, so while there is one, any line left
+    unmatched may be its own: those follow at the end."""
     try:
         with open(cache_file, "r") as f:
             stored = {line.split()[0]: line for line in f if line.strip()}
     except FileNotFoundError:
         stored = {}
-    lines = []
-    for edge in edges:
-        repo_hash = hashlib.sha256(
-            edge["node"]["nameWithOwner"].encode("utf-8")
-        ).hexdigest()
-        lines.append(stored.get(repo_hash, f"{repo_hash} 0 0 0 0\n"))
+    hashes = [
+        hashlib.sha256(edge["node"]["nameWithOwner"].encode("utf-8")).hexdigest()
+        for edge in edges
+        if edge["node"] is not None
+    ]
+    lines = [stored.get(h, f"{h} 0 0 0 0\n") for h in hashes]
+    if len(hashes) < len(edges):
+        # ponytail: a node that stays null keeps the lines of removed
+        # repositories too, until a run with no null node.
+        matched = set(hashes)
+        lines += [line for h, line in stored.items() if h not in matched]
     return lines
 
 
@@ -526,16 +533,16 @@ def cache_builder(edges, owner_id, cache_file):
     os.makedirs(os.path.dirname(cache_file), exist_ok=True)
     data = cached_lines(edges, cache_file)
 
-    for index in range(len(edges)):
+    for index, node in enumerate(readable_nodes(edges)):
         repo_hash, total_commits, *_rest = data[index].split()
-        default_branch = edges[index]["node"]["defaultBranchRef"]
+        default_branch = node["defaultBranchRef"]
         if default_branch is None:
             data[index] = f"{repo_hash} 0 0 0 0\n"
             continue
         current_total = default_branch["target"]["history"]["totalCount"]
         if int(total_commits) != current_total:
             cached = False
-            owner, repo_name = edges[index]["node"]["nameWithOwner"].split("/")
+            owner, repo_name = node["nameWithOwner"].split("/")
             try:
                 additions, deletions, my_commits = recursive_loc(
                     owner, repo_name, owner_id, cache_file, data
@@ -595,11 +602,7 @@ def loc_query(owner_affiliation, owner_id, cache_file, cursor=None, edges=None):
     }
     request = simple_request(loc_query.__name__, query, variables)
     repositories = request.json()["data"]["user"]["repositories"]
-    # Drop unreadable repositories here: a null node has no name to hash
-    # and no history to walk.
-    edges = edges + [
-        {"node": node} for node in readable_nodes(repositories["edges"])
-    ]
+    edges = edges + repositories["edges"]
     if repositories["pageInfo"]["hasNextPage"]:
         return loc_query(
             owner_affiliation,
