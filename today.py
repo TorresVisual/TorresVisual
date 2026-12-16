@@ -606,11 +606,12 @@ def null_activity_stats():
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
         if response.status_code != 200:
-            raise Exception(
-                "null_activity_stats() has failed with a", response.status_code
-            )
+            raise ValueError(f"badge {name} answered {response.status_code}")
         # aria-label is "<label>: <value>"
-        values.append(re.search(r'aria-label="[^:"]*: ([^"]+)"', response.text).group(1))
+        match = re.search(r'aria-label="[^:"]*: ([^"]+)"', response.text)
+        if match is None:
+            raise ValueError(f"badge {name} has no readable aria-label")
+        values.append(match.group(1))
     return tuple(values)
 
 
@@ -656,7 +657,9 @@ def svg_overwrite(
         ("loc_del", format_number(loc_data[1])),
     ]
     for element_id, value in fields:
-        find_and_replace(root, element_id, value)
+        # None means unavailable this run: the card keeps the last value.
+        if value is not None:
+            find_and_replace(root, element_id, value)
 
     refill_dot_leaders(root)
 
@@ -684,7 +687,12 @@ def main():
     starred_data = starred_repos_counter(USER_NAME)
     streak_days = contribution_streak(USER_NAME)
     streak_data = f"{streak_days} day{format_plural(streak_days)}"
-    activity_total, activity_daily_average, activity_top_language = null_activity_stats()
+    try:
+        activity = null_activity_stats()
+    except (ValueError, requests.exceptions.RequestException) as error:
+        print("Keeping the last coding-time values:", error)
+        activity = (None, None, None)
+    activity_total, activity_daily_average, activity_top_language = activity
     age_data = daily_age(BIRTHDAY)
 
     for svg_file in ("dark_mode.svg", "light_mode.svg"):
