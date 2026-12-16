@@ -53,6 +53,10 @@ MIN_DOTS = 3
 # A blank column either side of the dots, so the leader never touches the
 # colon or the value.
 LEADER_PADDING = " "
+# A row holding two short stats is split here. The left cell has a fixed width,
+# so the separators line up under each other whatever the values are.
+CELL_SEPARATOR = " | "
+LEFT_CELL_CHARS = 28
 
 
 def format_number(value):
@@ -111,23 +115,42 @@ def info_lines(text_element):
     return lines
 
 
+def line_cells(line):
+    """The parts of a visual line on either side of its cell separators."""
+    cells = [[]]
+    for node in line:
+        if node.text == CELL_SEPARATOR:
+            cells.append([])
+        else:
+            cells[-1].append(node)
+    return cells
+
+
 def refill_dot_leaders(root):
-    """Resize every dot leader to match the text now sitting on its line.
-    Run this after the live values are in place -- the dots are measured from
-    the template itself, so static rows stay correct without being duplicated
-    here, and the Lines of Code row's trailing "( ++, -- )" is counted too."""
+    """Resize every dot leader to match the text now sitting in its cell: the
+    whole line, or one side of a paired row. Run this after the live values are
+    in place -- the dots are measured from the template itself, so static rows
+    stay correct without being duplicated here."""
+    right_cell_chars = INFO_COLUMN_CHARS - LEFT_CELL_CHARS - len(CELL_SEPARATOR)
     for text_element in root.findall(f"{SVG_NS}text"):
         for line in info_lines(text_element):
-            dots = next(
-                (n for n in line if (n.get("id") or "").endswith("_dots")), None
+            cells = line_cells(line)
+            widths = (
+                [INFO_COLUMN_CHARS]
+                if len(cells) == 1
+                else [LEFT_CELL_CHARS, right_cell_chars]
             )
-            if dots is None:
-                continue
-            around = "".join(
-                (dots.tail or "").replace("\n", "") if n is dots else _visible_text(n)
-                for n in line
-            )
-            dots.text = dot_leader(around)
+            for cell, width in zip(cells, widths):
+                dots = next(
+                    (n for n in cell if (n.get("id") or "").endswith("_dots")), None
+                )
+                if dots is None:
+                    continue
+                around = "".join(
+                    (dots.tail or "").replace("\n", "") if n is dots else _visible_text(n)
+                    for n in cell
+                )
+                dots.text = dot_leader(around, width)
 
 
 def repo_label(owner, repo_name):
